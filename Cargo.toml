@@ -10,3 +10,4 @@ path = "source/lib.rs"
 
 [dependencies]
 iced-x86 = { version = "1.21", default-features = false, features = ["std", "decoder", "instr_info"] }
+thiserror = "2"
