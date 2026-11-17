@@ -42,7 +42,7 @@ To build the bindings you need the rust toolchain then run:
 
 This puts `x86rc_emu.h`, `x86rc_emu_c.dll`, `x86rc_emu_c.dll.lib` and the static `x86rc_emu_c.lib` in `build`.
 
-When using the static lib also link `ntdll`.
+When using the static lib also link `ntdll.lib`.
 
 ## Limitations
 
