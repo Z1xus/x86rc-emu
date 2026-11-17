@@ -1,0 +1,18 @@
+[package]
+name = "x86rc-emu-c"
+version = "0.1.0"
+edition = "2021"
+license-file = "../../LICENSE.md"
+
+[lib]
+name = "x86rc_emu_c"
+path = "source/lib.rs"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+x86rc-emu = { path = "../.." }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1

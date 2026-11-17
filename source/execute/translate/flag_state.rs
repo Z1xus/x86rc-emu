@@ -1,0 +1,83 @@
+use iced_x86::{Instruction, Mnemonic, OpKind};
+
+use crate::execute::translate::operand::{condition, kind, width, Kind};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FlagState {
+    Unknown,
+    Subtraction,
+    Arithmetic,
+}
+
+fn shift_count(instruction: &Instruction) -> Option<u64> {
+    let limit = if width(instruction, 0) == 64 { 63 } else { 31 };
+    (kind(instruction, 1) == Kind::Immediate).then(|| instruction.immediate(1) & limit)
+}
+
+pub(super) fn next_flag_state(instruction: &Instruction, state: FlagState) -> FlagState {
+    let same_register = instruction.op_count() == 2
+        && instruction.op0_kind() == OpKind::Register
+        && instruction.op1_kind() == OpKind::Register
+        && instruction.op0_register() == instruction.op1_register();
+    match instruction.mnemonic() {
+        Mnemonic::Xor if same_register => FlagState::Unknown,
+        Mnemonic::Sub
+        | Mnemonic::Cmp
+        | Mnemonic::Neg
+        | Mnemonic::Cmpxchg
+        | Mnemonic::Cmpsb
+        | Mnemonic::Cmpsw
+        | Mnemonic::Cmpsd
+        | Mnemonic::Cmpsq
+        | Mnemonic::Scasb
+        | Mnemonic::Scasw
+        | Mnemonic::Scasd
+        | Mnemonic::Scasq => FlagState::Subtraction,
+        Mnemonic::Add
+        | Mnemonic::Adc
+        | Mnemonic::Sbb
+        | Mnemonic::And
+        | Mnemonic::Or
+        | Mnemonic::Xor
+        | Mnemonic::Test
+        | Mnemonic::Inc
+        | Mnemonic::Dec
+        | Mnemonic::Mul
+        | Mnemonic::Imul
+        | Mnemonic::Xadd
+        | Mnemonic::Bsf
+        | Mnemonic::Bsr => FlagState::Arithmetic,
+        Mnemonic::Shl | Mnemonic::Sal | Mnemonic::Shr | Mnemonic::Sar => {
+            match shift_count(instruction) {
+                Some(0) => state,
+                Some(_) => FlagState::Arithmetic,
+                None => FlagState::Unknown,
+            }
+        }
+        Mnemonic::Rol | Mnemonic::Ror if shift_count(instruction) == Some(0) => state,
+        Mnemonic::Rol
+        | Mnemonic::Ror
+        | Mnemonic::Rcl
+        | Mnemonic::Rcr
+        | Mnemonic::Shld
+        | Mnemonic::Shrd
+        | Mnemonic::Clc
+        | Mnemonic::Stc
+        | Mnemonic::Cmc
+        | Mnemonic::Lahf
+        | Mnemonic::Sahf => FlagState::Unknown,
+        Mnemonic::Bt | Mnemonic::Bts | Mnemonic::Btr | Mnemonic::Btc
+            if state != FlagState::Unknown =>
+        {
+            FlagState::Arithmetic
+        }
+        _ if instruction.condition_code() != iced_x86::ConditionCode::None => {
+            match (condition(instruction) >> 1, state) {
+                (1 | 2 | 4, _) => state,
+                (3 | 6 | 7, FlagState::Subtraction) => state,
+                _ => FlagState::Unknown,
+            }
+        }
+        _ => state,
+    }
+}
