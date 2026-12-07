@@ -11,9 +11,8 @@ This is early, we plan to expand the emulator as our public projects demand.
 
 Unicorn is built on top of a full system emulator (QEMU), we found it too slow for our workflows. We wanted something lightweight that is shaped around deobfuscation.
 
-- Fast. Code is decoded once into blocks which are cached and chained together. Unexplored code runs 6x faster than Unicorn on average.
-- Cheap hooks. A hook only costs on the pages it covers. In Unicorn a single memory hook slows all memory access by 30%.
-- Small. One real dependency, [iced-x86](https://github.com/icedland/iced).
+- Code is decoded once into blocks which are cached and chained together. Unexplored code runs 6x faster than Unicorn on average.
+- A hook only costs on the pages it covers. In Unicorn a single memory hook slows all memory access by 30%.
 - Replaces Unicorn with minimal changes.
 
 ## Usage
