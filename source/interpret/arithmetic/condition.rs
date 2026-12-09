@@ -1,6 +1,6 @@
 use crate::engine::block::Op;
 use crate::engine::Engine;
-use crate::execute::operand::{Outcome, Place, Source, Width, W8};
+use crate::interpret::operand::{Outcome, Place, Source, Width, W8};
 
 pub(crate) fn set_condition<D, P: Place>(engine: &mut Engine<D>, op: &Op<D>) -> Outcome {
     let location = P::locate(engine, op);

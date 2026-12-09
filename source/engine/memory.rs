@@ -44,6 +44,14 @@ impl<D> Engine<D> {
         self.memory.regions()
     }
 
+    pub fn mem_dirty(&self, address: u64) -> bool {
+        self.memory.dirty(address)
+    }
+
+    pub fn mem_dirty_pages(&self) -> Vec<u64> {
+        self.memory.dirty_pages()
+    }
+
     pub fn mem_read(&self, address: u64, buffer: &mut [u8]) -> Result<()> {
         if let Some(gap) = self.memory.gap(address, buffer.len() as u64) {
             return Err(Error::ReadUnmapped(gap));
@@ -150,6 +158,7 @@ impl<D> Engine<D> {
             }
         }
         self.memory.copy_in(address, data);
+        self.memory.mark_dirty(address, size as u64);
         if !self.memory.code_writes.is_empty() {
             self.invalidate_written();
         }

@@ -1,17 +1,15 @@
 use iced_x86::{Code, Instruction, Mnemonic, OpKind};
 
+use crate::assign::operand::{by_place, by_source, by_width, segment_index, width, Kind};
+use crate::assign::Flow;
 use crate::engine::block::{Handler, Op};
-use crate::execute::operand::{
+use crate::interpret::operand::{
     FromImmediate, FromMemory, FromRegister, InMemory, InRegister, W16, W32, W64, W8,
 };
-use crate::execute::transfer::{
+use crate::interpret::transfer::{
     exchange, extend, extend_accumulator, extend_into_data, leave, load_address, load_segment,
     pop_all, pop_flags, pop_value, push_all, push_flags, push_value, store_segment, transfer,
 };
-use crate::execute::translate::operand::{
-    by_place, by_source, by_width, segment_index, width, Kind,
-};
-use crate::execute::translate::Flow;
 
 fn transfer_handler<D>(bits: u32, first: Kind, second: Kind) -> Option<Handler<D>> {
     Some(match (first, second) {
@@ -47,7 +45,7 @@ fn extend_handler<D, const SIGNED: bool>(to: u32, from: u32, source: Kind) -> Op
     })
 }
 
-pub(super) fn select<D>(
+pub(super) fn assign<D>(
     instruction: &Instruction,
     bits: u32,
     kinds: [Kind; 3],

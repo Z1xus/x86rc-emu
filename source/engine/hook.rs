@@ -22,6 +22,7 @@ pub enum Access {
 pub enum MemoryHook {
     Read,
     Write,
+    WriteMin(usize),
     Invalid,
 }
 
@@ -45,6 +46,7 @@ pub(crate) struct Hook<F> {
     pub id: u64,
     pub begin: u64,
     pub end: u64,
+    pub smallest: usize,
     pub callback: Option<F>,
 }
 
@@ -102,6 +104,7 @@ impl<D> Hooks<D> {
             id,
             begin,
             end,
+            smallest: 1,
             callback: Some(callback),
         };
         (HookId(id), hook)
@@ -169,8 +172,16 @@ fn ranges<F>(hooks: &[Hook<F>]) -> Vec<(u64, u64)> {
 
 impl<D> Engine<D> {
     fn sync_watches(&mut self) {
-        self.memory
-            .set_watches(ranges(&self.hooks.read), ranges(&self.hooks.write));
+        let writes = self
+            .hooks
+            .write
+            .iter()
+            .map(|hook| {
+                let (begin, end) = hook.range();
+                (begin, end, hook.smallest)
+            })
+            .collect();
+        self.memory.set_watches(ranges(&self.hooks.read), writes);
     }
 
     pub fn add_code_hook(
@@ -204,13 +215,27 @@ impl<D> Engine<D> {
         kind: MemoryHook,
         begin: u64,
         end: u64,
-        callback: impl FnMut(&mut Engine<D>, Access, u64, usize, i64) -> Result<bool> + 'static,
+        mut callback: impl FnMut(&mut Engine<D>, Access, u64, usize, i64) -> Result<bool> + 'static,
     ) -> HookId {
-        let boxed: MemoryCallback<D> = Box::new(callback);
-        let (id, hook) = self.hooks.create(begin, end, boxed);
+        let boxed: MemoryCallback<D> = match kind {
+            MemoryHook::WriteMin(smallest) => {
+                Box::new(move |engine, access, address, size, value| {
+                    if size < smallest {
+                        return Ok(true);
+                    }
+                    callback(engine, access, address, size, value)
+                })
+            }
+            _ => Box::new(callback),
+        };
+        let (id, mut hook) = self.hooks.create(begin, end, boxed);
         match kind {
             MemoryHook::Read => self.hooks.read.push(hook),
             MemoryHook::Write => self.hooks.write.push(hook),
+            MemoryHook::WriteMin(smallest) => {
+                hook.smallest = smallest;
+                self.hooks.write.push(hook);
+            }
             MemoryHook::Invalid => self.hooks.invalid.push(hook),
         }
         self.sync_watches();

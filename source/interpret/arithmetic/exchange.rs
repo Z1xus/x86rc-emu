@@ -2,7 +2,7 @@ use crate::arch::cpu::RAX;
 use crate::arch::flags::Operation;
 use crate::engine::block::Op;
 use crate::engine::Engine;
-use crate::execute::operand::{Outcome, Place, Width};
+use crate::interpret::operand::{Outcome, Place, Width};
 
 pub(crate) fn exchange_add<D, W: Width, P: Place>(engine: &mut Engine<D>, op: &Op<D>) -> Outcome {
     let location = P::locate(engine, op);

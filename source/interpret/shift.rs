@@ -1,7 +1,7 @@
 use crate::arch::flags::Operation;
 use crate::engine::block::{Op, Trap};
 use crate::engine::Engine;
-use crate::execute::operand::{Outcome, Place, Source, Width, W8};
+use crate::interpret::operand::{Outcome, Place, Source, Width, W8};
 
 pub(crate) const SHIFT_LEFT: u8 = 0;
 pub(crate) const SHIFT_RIGHT: u8 = 1;

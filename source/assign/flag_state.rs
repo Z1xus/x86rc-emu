@@ -1,6 +1,6 @@
 use iced_x86::{Instruction, Mnemonic, OpKind};
 
-use crate::execute::translate::operand::{condition, kind, width, Kind};
+use crate::assign::operand::{condition, kind, width, Kind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FlagState {

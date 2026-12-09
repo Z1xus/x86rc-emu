@@ -1,16 +1,16 @@
 use iced_x86::Mnemonic;
 
 use crate::arch::cpu::RCX;
+use crate::assign::operand::{by_width, Kind};
+use crate::assign::Flow;
 use crate::engine::block::{Handler, Op};
-use crate::execute::operand::{
+use crate::interpret::operand::{
     FromImmediate, FromRegister, InMemory, InRegister, W16, W32, W64, W8,
 };
-use crate::execute::shift::{
+use crate::interpret::shift::{
     double_shift, shift, ROTATE_CARRY_LEFT, ROTATE_CARRY_RIGHT, ROTATE_LEFT, ROTATE_RIGHT,
     SHIFT_ARITHMETIC, SHIFT_LEFT, SHIFT_RIGHT,
 };
-use crate::execute::translate::operand::{by_width, Kind};
-use crate::execute::translate::Flow;
 
 fn shift_handler<D, const KIND: u8>(bits: u32, place: Kind, count: Kind) -> Option<Handler<D>> {
     Some(match (place, count) {
@@ -49,7 +49,7 @@ fn double_shift_handler<D, const RIGHT: bool>(
     })
 }
 
-pub(super) fn select<D>(
+pub(super) fn assign<D>(
     mnemonic: Mnemonic,
     kinds: [Kind; 3],
     size: u32,

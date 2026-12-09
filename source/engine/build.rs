@@ -1,11 +1,11 @@
 use iced_x86::{Decoder, DecoderError, DecoderOptions, Instruction};
 
-use crate::engine::block::{Block, Cause, Op};
+use crate::assign::flag_state::FlagState;
+use crate::assign::{fall_through, operation, Flow};
+use crate::engine::block::{Block, Cause, Op, Translation};
 use crate::engine::hook::Access;
 use crate::engine::Engine;
 use crate::error::Error;
-use crate::execute::translate::flag_state::FlagState;
-use crate::execute::translate::{fall_through, translate, Flow};
 use crate::memory::region::Permission;
 use crate::memory::{Fault, FaultKind, PAGE_SIZE};
 
@@ -59,6 +59,8 @@ impl<D> Engine<D> {
             valid: std::cell::Cell::new(true),
             links: std::cell::RefCell::new([None, None]),
             replaced: std::cell::Cell::new(false),
+            translation: std::cell::Cell::new(Translation::Untried),
+            heat: std::cell::Cell::new(0),
         };
         if block.exit {
             return Ok(block);
@@ -122,7 +124,7 @@ impl<D> Engine<D> {
             if self.instrumented {
                 flag_state = FlagState::Unknown;
             }
-            let (op, flow) = translate(&instruction, bits, &mut flag_state);
+            let (op, flow) = operation(&instruction, bits, &mut flag_state);
             ops.push(op);
             address = end;
             match flow {

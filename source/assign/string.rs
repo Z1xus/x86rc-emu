@@ -1,13 +1,13 @@
 use iced_x86::{Instruction, Mnemonic, OpKind};
 
+use crate::assign::operand::{by_width, effective_segment, segment_index};
+use crate::assign::Flow;
 use crate::engine::block::{Handler, Op};
-use crate::execute::operand::{W16, W32, W64, W8};
-use crate::execute::string::{
+use crate::interpret::operand::{W16, W32, W64, W8};
+use crate::interpret::string::{
     compare_string, load_string, move_string, scan_string, store_string, REPEAT_NONE,
     REPEAT_WHILE_DIFFERENT, REPEAT_WHILE_EQUAL,
 };
-use crate::execute::translate::operand::{by_width, effective_segment, segment_index};
-use crate::execute::translate::Flow;
 
 fn string_handler<D>(instruction: &Instruction, bits: u32, address: u32) -> Option<Handler<D>> {
     macro_rules! pick {
@@ -43,7 +43,7 @@ fn string_address(instruction: &Instruction) -> u32 {
         .unwrap_or(0)
 }
 
-pub(super) fn select<D>(
+pub(super) fn assign<D>(
     instruction: &Instruction,
     bits: u32,
     op: &mut Op<D>,

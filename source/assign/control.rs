@@ -1,15 +1,15 @@
 use iced_x86::{Code, Instruction, Mnemonic, OpKind};
 
+use crate::assign::operand::{by_source, by_width, condition, Kind};
+use crate::assign::Flow;
 use crate::engine::block::{Handler, Op};
-use crate::execute::control::{
+use crate::interpret::control::{
     call, call_far, call_to, interrupt_return, jump, jump_far, jump_if, jump_to, loop_count, ret,
     ret_far,
 };
-use crate::execute::operand::{FromImmediate, FromMemory, FromRegister, W16, W32, W64, W8};
-use crate::execute::translate::operand::{by_source, by_width, condition, Kind};
-use crate::execute::translate::Flow;
+use crate::interpret::operand::{FromImmediate, FromMemory, FromRegister, W16, W32, W64, W8};
 
-pub(super) fn select<D>(
+pub(super) fn assign<D>(
     instruction: &Instruction,
     bits: u32,
     kinds: [Kind; 3],

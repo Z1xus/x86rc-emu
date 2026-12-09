@@ -2,8 +2,8 @@ use crate::arch::cpu::{RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP};
 use crate::arch::flags::{ARITHMETIC, DIRECTION, INTERRUPT, TRAP};
 use crate::engine::block::Op;
 use crate::engine::Engine;
-use crate::execute::operand::{Outcome, Place, Source, Width, W16, W32};
-use crate::execute::stack::{peek, push, release, stack_address};
+use crate::interpret::operand::{Outcome, Place, Source, Width, W16, W32};
+use crate::interpret::stack::{peek, push, release, stack_address};
 
 const NESTED_TASK: u64 = 0x4000;
 const IO_PRIVILEGE: u64 = 0x3000;

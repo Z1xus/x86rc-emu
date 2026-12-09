@@ -5,8 +5,8 @@ use crate::arch::register::{
 };
 use crate::engine::block::{Op, Trap};
 use crate::engine::Engine;
-use crate::execute::operand::{Outcome, Source, Width, W16};
-use crate::execute::stack::{peek, push, release};
+use crate::interpret::operand::{Outcome, Source, Width, W16};
+use crate::interpret::stack::{peek, push, release};
 
 const RETURN_FLAGS: u64 = ARITHMETIC | DIRECTION | TRAP | INTERRUPT | 0x0025_7000;
 const DESCRIPTOR_CODE: u32 = 1 << 11;

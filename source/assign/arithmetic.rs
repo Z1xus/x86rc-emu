@@ -1,20 +1,20 @@
 use iced_x86::{Instruction, Mnemonic};
 
+use crate::assign::operand::{by_place, by_source, by_width, condition, Kind};
+use crate::assign::Flow;
 use crate::engine::block::{Handler, Op};
-use crate::execute::arithmetic::binary::{
+use crate::interpret::arithmetic::binary::{
     binary, decrement, increment, invert, negate, Adc, Add, And, Binary, Cmp, Or, Sbb, Sub, Test,
     Xor,
 };
-use crate::execute::arithmetic::bit::{bit_scan, bit_test, byte_swap};
-use crate::execute::arithmetic::condition::{move_condition, set_condition};
-use crate::execute::arithmetic::divide::{divide, divide_signed};
-use crate::execute::arithmetic::exchange::{compare_exchange, exchange_add};
-use crate::execute::arithmetic::multiply::{multiply, multiply_into, multiply_signed};
-use crate::execute::operand::{
+use crate::interpret::arithmetic::bit::{bit_scan, bit_test, byte_swap};
+use crate::interpret::arithmetic::condition::{move_condition, set_condition};
+use crate::interpret::arithmetic::divide::{divide, divide_signed};
+use crate::interpret::arithmetic::exchange::{compare_exchange, exchange_add};
+use crate::interpret::arithmetic::multiply::{multiply, multiply_into, multiply_signed};
+use crate::interpret::operand::{
     FromImmediate, FromMemory, FromRegister, InMemory, InRegister, W16, W32, W64, W8,
 };
-use crate::execute::translate::operand::{by_place, by_source, by_width, condition, Kind};
-use crate::execute::translate::Flow;
 
 fn binary_handler<D, F: Binary>(bits: u32, first: Kind, second: Kind) -> Option<Handler<D>> {
     Some(match (first, second) {
@@ -44,7 +44,7 @@ fn bit_test_handler<D, const KIND: u8>(bits: u32, place: Kind, index: Kind) -> O
     })
 }
 
-pub(super) fn select<D>(
+pub(super) fn assign<D>(
     instruction: &Instruction,
     kinds: [Kind; 3],
     size: u32,

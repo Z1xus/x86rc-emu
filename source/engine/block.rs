@@ -43,6 +43,13 @@ pub(crate) struct Op<D> {
     pub code: Code,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Translation {
+    Untried,
+    Refused,
+    Ready(u64),
+}
+
 type Link<D> = Option<(u64, Weak<Block<D>>)>;
 
 pub(crate) struct Block<D> {
@@ -59,6 +66,8 @@ pub(crate) struct Block<D> {
     pub valid: Cell<bool>,
     pub links: RefCell<[Link<D>; 2]>,
     pub replaced: Cell<bool>,
+    pub translation: Cell<Translation>,
+    pub heat: Cell<u32>,
 }
 
 impl<D> Block<D> {
@@ -123,6 +132,16 @@ impl<D> BlockCache<D> {
         let block = self.blocks.get(id as usize)?.as_ref()?.clone();
         self.jump[slot] = (address, id);
         Some((id, block))
+    }
+
+    pub fn get(&self, id: u32) -> Option<Rc<Block<D>>> {
+        self.blocks.get(id as usize)?.clone()
+    }
+
+    pub fn forget_translations(&self) {
+        for block in self.blocks.iter().flatten() {
+            block.translation.set(Translation::Untried);
+        }
     }
 
     pub fn insert(&mut self, block: Block<D>) -> (u32, Rc<Block<D>>) {
@@ -216,6 +235,7 @@ impl<D> Engine<D> {
         for frame in self.blocks.clear() {
             self.memory.clear_code(frame);
         }
+        self.translator_reset();
         self.pending |= LEAVE_BLOCK;
     }
 
@@ -226,6 +246,7 @@ impl<D> Engine<D> {
         for frame in self.blocks.remove(id) {
             self.memory.clear_code(frame);
         }
+        self.translator_stale();
     }
 
     pub(super) fn invalidate_written(&mut self) {

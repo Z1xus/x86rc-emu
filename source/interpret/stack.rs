@@ -1,7 +1,7 @@
 use crate::arch::register::SEGMENT_SS;
 use crate::engine::block::Trap;
 use crate::engine::Engine;
-use crate::execute::operand::{Outcome, Width};
+use crate::interpret::operand::{Outcome, Width};
 
 #[inline(always)]
 pub(crate) fn stack_address<D>(engine: &Engine<D>, pointer: u64) -> u64 {

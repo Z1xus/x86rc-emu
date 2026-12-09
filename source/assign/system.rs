@@ -1,15 +1,15 @@
 use iced_x86::Mnemonic;
 
+use crate::assign::Flow;
 use crate::engine::block::{Handler, Op};
-use crate::execute::system::{
+use crate::interpret::system::{
     change_flag, cpuid, halt, interrupt, interrupt_on_overflow, invalid, load_status, nothing,
     store_status, system_call, timestamp, FLAG_CLEAR_CARRY, FLAG_CLEAR_DIRECTION,
     FLAG_CLEAR_INTERRUPT, FLAG_COMPLEMENT_CARRY, FLAG_SET_CARRY, FLAG_SET_DIRECTION,
     FLAG_SET_INTERRUPT,
 };
-use crate::execute::translate::Flow;
 
-pub(super) fn select<D>(mnemonic: Mnemonic, op: &mut Op<D>) -> Option<(Handler<D>, Flow)> {
+pub(super) fn assign<D>(mnemonic: Mnemonic, op: &mut Op<D>) -> Option<(Handler<D>, Flow)> {
     let mut flow = Flow::Next;
     let run: Handler<D> = match mnemonic {
         Mnemonic::Clc => change_flag::<D, FLAG_CLEAR_CARRY>,

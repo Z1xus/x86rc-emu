@@ -4,7 +4,7 @@ use crate::engine::block::{Cause, Op};
 use crate::engine::hook::InstructionHook;
 use crate::engine::{Engine, HALT, REDIRECT, STOP};
 use crate::error::{Error, Opcode};
-use crate::execute::operand::{Outcome, Width, W32, W8};
+use crate::interpret::operand::{Outcome, Width, W32, W8};
 
 pub(crate) const FLAG_CLEAR_CARRY: u8 = 0;
 pub(crate) const FLAG_SET_CARRY: u8 = 1;

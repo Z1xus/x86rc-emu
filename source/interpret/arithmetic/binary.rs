@@ -1,7 +1,7 @@
 use crate::arch::flags::{LazyFlags, Operation};
 use crate::engine::block::Op;
 use crate::engine::Engine;
-use crate::execute::operand::{Outcome, Place, Source, Width};
+use crate::interpret::operand::{Outcome, Place, Source, Width};
 
 pub(crate) trait Binary: 'static {
     const STORES: bool = true;

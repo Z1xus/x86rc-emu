@@ -1,7 +1,7 @@
 use crate::arch::cpu::{RAX, RDX};
 use crate::engine::block::Op;
 use crate::engine::Engine;
-use crate::execute::operand::{Outcome, Source, Width, W16};
+use crate::interpret::operand::{Outcome, Source, Width, W16};
 
 const DIVIDE_ERROR: u8 = 0;
 

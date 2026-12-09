@@ -6,4 +6,3 @@ pub(crate) mod stack;
 pub(crate) mod string;
 pub(crate) mod system;
 pub(crate) mod transfer;
-pub(crate) mod translate;

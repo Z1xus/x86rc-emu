@@ -2,7 +2,7 @@ use crate::arch::cpu::{RAX, RDX};
 use crate::arch::flags::Operation;
 use crate::engine::block::Op;
 use crate::engine::Engine;
-use crate::execute::operand::{Outcome, Source, Width, W16};
+use crate::interpret::operand::{Outcome, Source, Width, W16};
 
 pub(crate) fn multiply<D, W: Width, S: Source>(engine: &mut Engine<D>, op: &Op<D>) -> Outcome {
     let factor = S::read::<D, W>(engine, op)?;

@@ -4,6 +4,11 @@ pub(crate) mod hook;
 mod memory;
 mod registers;
 mod run;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod translator;
+#[cfg(not(all(windows, target_arch = "x86_64")))]
+#[path = "translator_absent.rs"]
+mod translator;
 
 use std::time::{Duration, Instant};
 
@@ -33,6 +38,7 @@ pub struct Engine<D> {
     instrumented: bool,
     cause: Option<Cause>,
     block_hook_epoch: u64,
+    translator: translator::Slot,
     data: D,
 }
 
@@ -63,6 +69,7 @@ impl<D> Engine<D> {
             instrumented: false,
             cause: None,
             block_hook_epoch: 1,
+            translator: translator::Slot::new(),
             data,
         }
     }
@@ -127,7 +134,12 @@ impl<D> Engine<D> {
         self.pending = 0;
         self.running = true;
         let deadline = timeout.map(|timeout| Instant::now() + timeout);
-        let outcome = self.run(deadline, count);
+        let outcome = {
+            let _cutoff = timeout
+                .filter(|_| !instrumented)
+                .and_then(|timeout| self.translator_deadline(timeout));
+            self.run(deadline, count)
+        };
         self.running = false;
         self.blocks.current = u32::MAX;
         outcome

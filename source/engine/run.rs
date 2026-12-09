@@ -43,9 +43,9 @@ impl<D> Engine<D> {
             }
             self.pending = 0;
             rounds = rounds.wrapping_add(1);
-            if rounds.is_multiple_of(DEADLINE_INTERVAL)
-                && deadline.is_some_and(|deadline| Instant::now() >= deadline)
-            {
+            let overdue = rounds.is_multiple_of(DEADLINE_INTERVAL)
+                && deadline.is_some_and(|deadline| Instant::now() >= deadline);
+            if overdue || (deadline.is_some() && self.translator_expired()) {
                 return Ok(StopReason::Timeout);
             }
             let address = self.cpu.rip;
@@ -84,12 +84,21 @@ impl<D> Engine<D> {
             let stepping = self.cpu.system_flags & TRAP != 0;
             keep_in_memory(&block);
             keep_in_memory(&previous);
-            let outcome = if stepping || counted || !self.hooks.code.is_empty() {
-                self.run_instrumented(&block, stepping, counted, bound, &mut executed)
+            let instrumented = stepping || counted || !self.hooks.code.is_empty();
+            let translated = if instrumented {
+                None
             } else {
-                self.run_block(&block)
+                self.run_translated(&block)
             };
-            previous = Some(block);
+            let chained = translated.is_some();
+            let outcome = match translated {
+                Some(outcome) => outcome,
+                None if instrumented => {
+                    self.run_instrumented(&block, stepping, counted, bound, &mut executed)
+                }
+                None => self.run_block(&block),
+            };
+            previous = (!chained).then_some(block);
             if outcome.is_err() {
                 let cause = self.cause.take().unwrap_or(Cause::Exit);
                 self.deliver(cause)?;

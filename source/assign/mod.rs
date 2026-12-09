@@ -10,10 +10,10 @@ mod transfer;
 use iced_x86::{Code, Instruction, Mnemonic, OpKind};
 
 use crate::arch::cpu::{ZERO_BASE, ZERO_REGISTER};
+use crate::assign::flag_state::{next_flag_state, FlagState};
+use crate::assign::operand::{kind, memory, slot, width, Kind};
 use crate::engine::block::{Mem, Op};
-use crate::execute::system::{invalid, nothing, unsupported};
-use crate::execute::translate::flag_state::{next_flag_state, FlagState};
-use crate::execute::translate::operand::{kind, memory, slot, width, Kind};
+use crate::interpret::system::{invalid, nothing, unsupported};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Flow {
@@ -31,7 +31,7 @@ const NO_MEMORY: Mem = Mem {
     segment: ZERO_BASE,
 };
 
-fn select<D>(instruction: &Instruction, bits: u32, op: &mut Op<D>) -> Option<Flow> {
+fn assign<D>(instruction: &Instruction, bits: u32, op: &mut Op<D>) -> Option<Flow> {
     let kinds = [
         kind(instruction, 0),
         kind(instruction, 1),
@@ -54,17 +54,17 @@ fn select<D>(instruction: &Instruction, bits: u32, op: &mut Op<D>) -> Option<Flo
         }
     }
     let mnemonic = instruction.mnemonic();
-    let (run, flow) = arithmetic::select(instruction, kinds, size, op)
-        .or_else(|| shift::select(mnemonic, kinds, size, op))
-        .or_else(|| transfer::select(instruction, bits, kinds, size, op))
-        .or_else(|| control::select(instruction, bits, kinds, size, op))
-        .or_else(|| string::select(instruction, bits, op))
-        .or_else(|| system::select(mnemonic, op))?;
+    let (run, flow) = arithmetic::assign(instruction, kinds, size, op)
+        .or_else(|| shift::assign(mnemonic, kinds, size, op))
+        .or_else(|| transfer::assign(instruction, bits, kinds, size, op))
+        .or_else(|| control::assign(instruction, bits, kinds, size, op))
+        .or_else(|| string::assign(instruction, bits, op))
+        .or_else(|| system::assign(mnemonic, op))?;
     op.run = run;
     Some(flow)
 }
 
-pub(crate) fn translate<D>(
+pub(crate) fn operation<D>(
     instruction: &Instruction,
     bits: u32,
     state: &mut FlagState,
@@ -92,7 +92,7 @@ pub(crate) fn translate<D>(
             None => return (op, Flow::Jump),
         }
     }
-    match select(instruction, bits, &mut op) {
+    match assign(instruction, bits, &mut op) {
         Some(flow) => {
             let tests_bit = matches!(
                 instruction.mnemonic(),

@@ -150,6 +150,7 @@ impl Memory {
                 .collect()
         };
         for page in touched {
+            self.dirty.remove(&page);
             if let Some(frame) = self.pages.remove(&page) {
                 self.release(frame);
             }

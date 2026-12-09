@@ -1,7 +1,7 @@
 use crate::arch::flags::Operation;
 use crate::engine::block::Op;
 use crate::engine::Engine;
-use crate::execute::operand::{Outcome, Place, Source, Width};
+use crate::interpret::operand::{Outcome, Place, Source, Width};
 
 pub(crate) fn bit_test<D, W: Width, P: Place, S: Source, const KIND: u8>(
     engine: &mut Engine<D>,
@@ -30,7 +30,7 @@ pub(crate) fn bit_test<D, W: Width, P: Place, S: Source, const KIND: u8>(
     if KIND != 0 {
         P::write::<D, W>(engine, op, location, updated)?;
     }
-    if op.extra != 0 {
+    if op.extra != 0 && engine.cpu.flags.operation != Operation::Eflags {
         let flags = &mut engine.cpu.flags;
         flags.source = wide >> bit.trailing_zeros();
         flags.operation = Operation::Sar;
