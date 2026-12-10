@@ -4,14 +4,38 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use crate::engine::Engine;
 
+#[cfg(windows)]
 const COMMIT_AND_RESERVE: u32 = 0x3000;
+#[cfg(windows)]
 const RELEASE: u32 = 0x8000;
+#[cfg(windows)]
 const EXECUTE_READ_WRITE: u32 = 0x40;
 
+#[cfg(windows)]
 #[link(name = "kernel32")]
 extern "system" {
     fn VirtualAlloc(address: *mut c_void, size: usize, kind: u32, protection: u32) -> *mut c_void;
     fn VirtualFree(address: *mut c_void, size: usize, kind: u32) -> i32;
+}
+
+#[cfg(target_os = "linux")]
+const READ_WRITE_EXECUTE: i32 = 0x7;
+#[cfg(target_os = "linux")]
+const PRIVATE_ANONYMOUS: i32 = 0x22;
+#[cfg(target_os = "linux")]
+const MAP_FAILED: *mut c_void = usize::MAX as *mut c_void;
+
+#[cfg(target_os = "linux")]
+extern "C" {
+    fn mmap(
+        address: *mut c_void,
+        size: usize,
+        protection: i32,
+        flags: i32,
+        descriptor: i32,
+        offset: isize,
+    ) -> *mut c_void;
+    fn munmap(address: *mut c_void, size: usize) -> i32;
 }
 
 pub(crate) struct Arena {
@@ -21,6 +45,7 @@ pub(crate) struct Arena {
 
 impl Arena {
     pub fn new(size: usize) -> Option<Arena> {
+        #[cfg(windows)]
         let base = unsafe {
             VirtualAlloc(
                 std::ptr::null_mut(),
@@ -28,6 +53,24 @@ impl Arena {
                 COMMIT_AND_RESERVE,
                 EXECUTE_READ_WRITE,
             )
+        };
+        #[cfg(target_os = "linux")]
+        let base = {
+            let base = unsafe {
+                mmap(
+                    std::ptr::null_mut(),
+                    size,
+                    READ_WRITE_EXECUTE,
+                    PRIVATE_ANONYMOUS,
+                    -1,
+                    0,
+                )
+            };
+            if base == MAP_FAILED {
+                std::ptr::null_mut()
+            } else {
+                base
+            }
         };
         Some(Arena {
             base: NonNull::new(base.cast())?,
@@ -68,7 +111,14 @@ impl Arena {
 
 impl Drop for Arena {
     fn drop(&mut self) {
-        unsafe { VirtualFree(self.base.as_ptr().cast(), 0, RELEASE) };
+        #[cfg(windows)]
+        unsafe {
+            VirtualFree(self.base.as_ptr().cast(), 0, RELEASE)
+        };
+        #[cfg(target_os = "linux")]
+        unsafe {
+            munmap(self.base.as_ptr().cast(), self.size)
+        };
     }
 }
 
