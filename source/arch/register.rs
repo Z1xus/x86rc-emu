@@ -108,6 +108,42 @@ pub enum Register {
     Xmm13,
     Xmm14,
     Xmm15,
+    Ymm0,
+    Ymm1,
+    Ymm2,
+    Ymm3,
+    Ymm4,
+    Ymm5,
+    Ymm6,
+    Ymm7,
+    Ymm8,
+    Ymm9,
+    Ymm10,
+    Ymm11,
+    Ymm12,
+    Ymm13,
+    Ymm14,
+    Ymm15,
+    St0,
+    St1,
+    St2,
+    St3,
+    St4,
+    St5,
+    St6,
+    St7,
+    Mm0,
+    Mm1,
+    Mm2,
+    Mm3,
+    Mm4,
+    Mm5,
+    Mm6,
+    Mm7,
+    Fcw,
+    Fsw,
+    Ftw,
+    Xcr0,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +159,13 @@ pub(crate) enum Class {
     Mxcsr,
     Gdtr,
     Xmm { index: usize },
+    Ymm { index: usize },
+    St { index: usize },
+    Mm { index: usize },
+    Fcw,
+    Fsw,
+    Ftw,
+    Xcr0,
 }
 
 pub(crate) const SEGMENT_ES: usize = 0;
@@ -175,9 +218,23 @@ impl Register {
             },
             Register::Mxcsr => Class::Mxcsr,
             Register::Gdtr => Class::Gdtr,
-            _ => Class::Xmm {
+            _ if number < Register::Ymm0 as usize => Class::Xmm {
                 index: from(Register::Xmm0),
             },
+            _ if number < Register::St0 as usize => Class::Ymm {
+                index: from(Register::Ymm0),
+            },
+            _ if number < Register::Mm0 as usize => Class::St {
+                index: from(Register::St0),
+            },
+            _ if number < Register::Fcw as usize => Class::Mm {
+                index: from(Register::Mm0),
+            },
+            Register::Fcw => Class::Fcw,
+            Register::Fsw => Class::Fsw,
+            Register::Ftw => Class::Ftw,
+            Register::Xcr0 => Class::Xcr0,
+            _ => unreachable!(),
         }
     }
 }

@@ -27,12 +27,12 @@ pub(super) fn next_flag_state(instruction: &Instruction, state: FlagState) -> Fl
         | Mnemonic::Cmpxchg
         | Mnemonic::Cmpsb
         | Mnemonic::Cmpsw
-        | Mnemonic::Cmpsd
         | Mnemonic::Cmpsq
         | Mnemonic::Scasb
         | Mnemonic::Scasw
         | Mnemonic::Scasd
         | Mnemonic::Scasq => FlagState::Subtraction,
+        Mnemonic::Cmpsd if instruction.op0_kind() != OpKind::Register => FlagState::Subtraction,
         Mnemonic::Add
         | Mnemonic::Adc
         | Mnemonic::Sbb
@@ -65,7 +65,32 @@ pub(super) fn next_flag_state(instruction: &Instruction, state: FlagState) -> Fl
         | Mnemonic::Stc
         | Mnemonic::Cmc
         | Mnemonic::Lahf
-        | Mnemonic::Sahf => FlagState::Unknown,
+        | Mnemonic::Sahf
+        | Mnemonic::Fcomi
+        | Mnemonic::Fcomip
+        | Mnemonic::Fucomi
+        | Mnemonic::Fucomip
+        | Mnemonic::Comiss
+        | Mnemonic::Comisd
+        | Mnemonic::Ucomiss
+        | Mnemonic::Ucomisd
+        | Mnemonic::Vcomiss
+        | Mnemonic::Vcomisd
+        | Mnemonic::Vucomiss
+        | Mnemonic::Vucomisd
+        | Mnemonic::Ptest
+        | Mnemonic::Vptest
+        | Mnemonic::Vtestps
+        | Mnemonic::Vtestpd
+        | Mnemonic::Pcmpestri
+        | Mnemonic::Pcmpestrm
+        | Mnemonic::Pcmpistri
+        | Mnemonic::Pcmpistrm
+        | Mnemonic::Vpcmpestri
+        | Mnemonic::Vpcmpestrm
+        | Mnemonic::Vpcmpistri
+        | Mnemonic::Vpcmpistrm
+        | Mnemonic::Popcnt => FlagState::Unknown,
         Mnemonic::Bt | Mnemonic::Bts | Mnemonic::Btr | Mnemonic::Btc
             if state != FlagState::Unknown =>
         {

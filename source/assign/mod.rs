@@ -3,9 +3,12 @@ mod control;
 pub(crate) mod flag_state;
 mod operand;
 mod shift;
+mod simd_fp;
+mod simd_int;
 mod string;
 mod system;
 mod transfer;
+mod x87;
 
 use iced_x86::{Code, Instruction, Mnemonic, OpKind};
 
@@ -59,7 +62,10 @@ fn assign<D>(instruction: &Instruction, bits: u32, op: &mut Op<D>) -> Option<Flo
         .or_else(|| transfer::assign(instruction, bits, kinds, size, op))
         .or_else(|| control::assign(instruction, bits, kinds, size, op))
         .or_else(|| string::assign(instruction, bits, op))
-        .or_else(|| system::assign(mnemonic, op))?;
+        .or_else(|| system::assign(mnemonic, op))
+        .or_else(|| x87::assign(instruction, bits, op))
+        .or_else(|| simd_fp::assign(instruction, bits, op))
+        .or_else(|| simd_int::assign(instruction, bits, op))?;
     op.run = run;
     Some(flow)
 }
@@ -77,6 +83,7 @@ pub(crate) fn operation<D>(
         memory: NO_MEMORY,
         first: ZERO_REGISTER,
         second: ZERO_REGISTER,
+        third: ZERO_REGISTER,
         extra: 0,
         code: instruction.code(),
     };
@@ -120,6 +127,7 @@ pub(crate) fn fall_through<D>(address: u64) -> Op<D> {
         memory: NO_MEMORY,
         first: ZERO_REGISTER,
         second: ZERO_REGISTER,
+        third: ZERO_REGISTER,
         extra: 0,
         code: Code::INVALID,
     }

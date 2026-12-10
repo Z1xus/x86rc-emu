@@ -45,7 +45,7 @@ When using the static lib also link `ntdll.lib`.
 
 ## Limitations
 
-- Only integer instructions are supported so far. x87, SSE and AVX hit the unsupported instruction hook.
+- x87, MMX, SSE through SSE4.2, AVX, AVX2, FMA, F16C, AES-NI and PCLMULQDQ are supported. AVX-512 (EVEX) hits the unsupported instruction hook.
 - This is not a system emulator, there is no virtual memory translation. Interrupts and exceptions are forwarded to a hook.
 - This is deobfuscation focused and does not cover all of Unicorn's features.
 

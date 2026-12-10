@@ -1,5 +1,7 @@
 use crate::arch::cpu::Segment;
+use crate::arch::f80::F80;
 use crate::arch::flags::mask;
+use crate::arch::float::MXCSR_MASK;
 use crate::arch::register::{Class, Register, SEGMENT_CS};
 use crate::engine::{Engine, LEAVE_BLOCK, REDIRECT};
 use crate::error::{Error, Result};
@@ -20,7 +22,14 @@ impl<D> Engine<D> {
             Class::Control { index } => cpu.control[index],
             Class::Debug { index } => cpu.debug[index],
             Class::Mxcsr => u64::from(cpu.mxcsr),
-            Class::Gdtr | Class::Xmm { .. } => return Err(Error::InvalidArgument),
+            Class::Mm { index } => cpu.x87.mm(index),
+            Class::Fcw => u64::from(cpu.x87.control),
+            Class::Fsw => u64::from(cpu.x87.status),
+            Class::Ftw => u64::from(cpu.x87.tag),
+            Class::Xcr0 => cpu.xcr0,
+            Class::Gdtr | Class::Xmm { .. } | Class::Ymm { .. } | Class::St { .. } => {
+                return Err(Error::InvalidArgument)
+            }
         })
     }
 
@@ -57,15 +66,45 @@ impl<D> Engine<D> {
             }
             Class::Control { index } => self.cpu.control[index] = value,
             Class::Debug { index } => self.cpu.debug[index] = value,
-            Class::Mxcsr => self.cpu.mxcsr = value as u32,
-            Class::Gdtr | Class::Xmm { .. } => return Err(Error::InvalidArgument),
+            Class::Mxcsr => {
+                if value & !u64::from(MXCSR_MASK) != 0 {
+                    return Err(Error::InvalidArgument);
+                }
+                self.cpu.mxcsr = value as u32;
+            }
+            Class::Mm { index } => self.cpu.x87.regs[index].significand = value,
+            Class::Fcw => {
+                self.cpu.x87.control = value as u16;
+                self.cpu.x87.summarize();
+            }
+            Class::Fsw => {
+                self.cpu.x87.status = value as u16;
+                self.cpu.x87.summarize();
+            }
+            Class::Ftw => self.cpu.x87.tag = value as u16,
+            Class::Xcr0 => {
+                if value & 1 == 0 || value & !7 != 0 || (value & 4 != 0 && value & 2 == 0) {
+                    return Err(Error::InvalidArgument);
+                }
+                self.cpu.xcr0 = value;
+            }
+            Class::Gdtr | Class::Xmm { .. } | Class::Ymm { .. } | Class::St { .. } => {
+                return Err(Error::InvalidArgument)
+            }
         }
         Ok(())
     }
 
     pub fn reg_read_long(&self, register: Register) -> Result<Box<[u8]>> {
         match register.class() {
-            Class::Xmm { index } => Ok(Box::new(self.cpu.xmm[index].to_le_bytes())),
+            Class::Xmm { index } => Ok(Box::new(self.cpu.ymm[index][0].to_le_bytes())),
+            Class::Ymm { index } => {
+                let mut raw = [0u8; 32];
+                raw[..16].copy_from_slice(&self.cpu.ymm[index][0].to_le_bytes());
+                raw[16..].copy_from_slice(&self.cpu.ymm[index][1].to_le_bytes());
+                Ok(Box::new(raw))
+            }
+            Class::St { index } => Ok(Box::new(self.cpu.x87.st(index).to_bytes())),
             Class::Gdtr => {
                 let mut raw = [0u8; 24];
                 raw[8..16].copy_from_slice(&self.cpu.descriptor_base.to_le_bytes());
@@ -80,7 +119,19 @@ impl<D> Engine<D> {
         match register.class() {
             Class::Xmm { index } => {
                 let raw: [u8; 16] = value.try_into().map_err(|_| Error::InvalidArgument)?;
-                self.cpu.xmm[index] = u128::from_le_bytes(raw);
+                self.cpu.ymm[index][0] = u128::from_le_bytes(raw);
+            }
+            Class::Ymm { index } => {
+                let raw: [u8; 32] = value.try_into().map_err(|_| Error::InvalidArgument)?;
+                let (low, high) = raw.split_at(16);
+                self.cpu.ymm[index] = [
+                    u128::from_le_bytes(low.try_into().unwrap()),
+                    u128::from_le_bytes(high.try_into().unwrap()),
+                ];
+            }
+            Class::St { index } => {
+                let raw: [u8; 10] = value.try_into().map_err(|_| Error::InvalidArgument)?;
+                self.cpu.x87.set_st(index, F80::from_bytes(raw));
             }
             Class::Gdtr => {
                 let raw: [u8; 24] = value.try_into().map_err(|_| Error::InvalidArgument)?;

@@ -7,7 +7,7 @@ const OSXSAVE_FEATURE: u32 = 1 << 27;
 
 const BASIC: [[u32; 4]; 4] = [
     [0xD, 0x756E_6547, 0x6C65_746E, 0x4965_6E69],
-    [0x306C4, 0x800, 0xC6D8_2203, 0x078B_FBFD],
+    [0x306C4, 0x800, 0xF6D8_3203, 0x078B_FBFD],
     [0x1, 0, 0, 0x2C_307D],
     [0, 0, 0, 0],
 ];
@@ -18,7 +18,7 @@ const CACHE: [[u32; 4]; 3] = [
     [0x143, 0x03C0_003F, 0xFFF, 0x1],
 ];
 
-const STATE: [[u32; 4]; 3] = [[0x7, 0x240, 0x340, 0], [0x1, 0, 0, 0], [0x100, 0x240, 0, 0]];
+const STATE: [[u32; 4]; 3] = [[0x7, 0x240, 0x340, 0], [0x3, 0, 0, 0], [0x100, 0x240, 0, 0]];
 
 const EXTENDED: [[u32; 4]; 9] = [
     [0x8000_0008, 0x756E_6547, 0x6C65_746E, 0x4965_6E69],
@@ -36,7 +36,7 @@ fn indexed(table: &[[u32; 4]], subleaf: u32) -> [u32; 4] {
     table.get(subleaf as usize).copied().unwrap_or([0; 4])
 }
 
-pub(crate) fn query(leaf: u32, subleaf: u32, osxsave: bool) -> [u32; 4] {
+pub(crate) fn query(leaf: u32, subleaf: u32, osxsave: bool, xcr0: u64) -> [u32; 4] {
     let in_range = leaf <= BASIC_LIMIT
         || (HYPERVISOR_FIRST..=HYPERVISOR_LAST).contains(&leaf)
         || (EXTENDED_FIRST..=EXTENDED_LIMIT).contains(&leaf);
@@ -53,7 +53,12 @@ pub(crate) fn query(leaf: u32, subleaf: u32, osxsave: bool) -> [u32; 4] {
         4 => indexed(&CACHE, subleaf),
         5 => [0, 0, 0x3, 0],
         6 => [0x4, 0, 0, 0],
-        7 if subleaf == 0 => [0, 0x389, 0, 0],
+        7 if subleaf == 0 => [0, 0x3A9, 0, 0],
+        BASIC_LIMIT if subleaf == 0 => {
+            let mut values = STATE[0];
+            values[1] = if xcr0 & 4 != 0 { 0x340 } else { 0x240 };
+            values
+        }
         BASIC_LIMIT => indexed(&STATE, subleaf),
         EXTENDED_FIRST..=EXTENDED_LIMIT => EXTENDED[(leaf - EXTENDED_FIRST) as usize],
         _ => [0; 4],

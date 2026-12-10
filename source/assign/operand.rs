@@ -66,6 +66,38 @@ pub(super) fn slot(register: Iced) -> Option<u8> {
     }
 }
 
+pub(super) fn xmm_slot(register: Iced) -> Option<u8> {
+    register
+        .is_xmm()
+        .then(|| (register as u32 - Iced::XMM0 as u32) as u8)
+        .filter(|index| *index < 16)
+}
+
+pub(super) fn ymm_slot(register: Iced) -> Option<u8> {
+    register
+        .is_ymm()
+        .then(|| (register as u32 - Iced::YMM0 as u32) as u8)
+        .filter(|index| *index < 16)
+}
+
+pub(super) fn vector_slot(register: Iced) -> Option<(u8, bool)> {
+    xmm_slot(register)
+        .map(|slot| (slot, false))
+        .or_else(|| ymm_slot(register).map(|slot| (slot, true)))
+}
+
+pub(super) fn mm_slot(register: Iced) -> Option<u8> {
+    register
+        .is_mm()
+        .then(|| (register as u32 - Iced::MM0 as u32) as u8)
+}
+
+pub(super) fn st_slot(register: Iced) -> Option<u8> {
+    register
+        .is_st()
+        .then(|| (register as u32 - Iced::ST0 as u32) as u8)
+}
+
 pub(super) fn segment_index(register: Iced) -> Option<u8> {
     register
         .is_segment_register()
@@ -121,6 +153,13 @@ pub(super) fn memory(instruction: &Instruction, bits: u32) -> Option<Mem> {
             slot(register)
         }
     };
+    let index_slot = if index == Iced::None {
+        ZERO_REGISTER
+    } else if instruction.is_vsib() {
+        xmm_slot(index).or_else(|| ymm_slot(index))?
+    } else {
+        slot(index)?
+    };
     let segment = segment_index(instruction.memory_segment())?;
     Some(Mem {
         displacement: instruction.memory_displacement64(),
@@ -130,7 +169,7 @@ pub(super) fn memory(instruction: &Instruction, bits: u32) -> Option<Mem> {
         } else {
             register(base)?
         },
-        index: register(index)?,
+        index: index_slot,
         scale: instruction.memory_index_scale().trailing_zeros() as u8,
         segment: effective_segment(segment, bits),
     })
