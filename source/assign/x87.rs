@@ -421,7 +421,7 @@ fn extended<D>(instruction: &Instruction) -> Option<Handler<D>> {
         M::Xrstor | M::Xrstor64 => bools!(state::xrstor[] wide),
         M::Xgetbv => state::get_extended,
         M::Xsetbv => state::set_extended,
-        M::Clflush | M::Clflushopt => state::flush,
+        M::Clflush | M::Clflushopt | M::Clwb => state::flush,
         M::Movnti => match instruction.op_register(1).size() {
             4 => state::store_nontemporal::<D, W32>,
             8 => state::store_nontemporal::<D, W64>,

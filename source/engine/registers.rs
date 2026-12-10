@@ -27,9 +27,12 @@ impl<D> Engine<D> {
             Class::Fsw => u64::from(cpu.x87.status),
             Class::Ftw => u64::from(cpu.x87.tag),
             Class::Xcr0 => cpu.xcr0,
-            Class::Gdtr | Class::Xmm { .. } | Class::Ymm { .. } | Class::St { .. } => {
-                return Err(Error::InvalidArgument)
-            }
+            Class::K { index } => cpu.k[index],
+            Class::Gdtr
+            | Class::Xmm { .. }
+            | Class::Ymm { .. }
+            | Class::Zmm { .. }
+            | Class::St { .. } => return Err(Error::InvalidArgument),
         })
     }
 
@@ -83,25 +86,39 @@ impl<D> Engine<D> {
             }
             Class::Ftw => self.cpu.x87.tag = value as u16,
             Class::Xcr0 => {
-                if value & 1 == 0 || value & !7 != 0 || (value & 4 != 0 && value & 2 == 0) {
+                if value & 1 == 0
+                    || value & !0xE7 != 0
+                    || (value & 4 != 0 && value & 2 == 0)
+                    || (value & 0xE0 != 0 && value & 0xE6 != 0xE6)
+                {
                     return Err(Error::InvalidArgument);
                 }
                 self.cpu.xcr0 = value;
             }
-            Class::Gdtr | Class::Xmm { .. } | Class::Ymm { .. } | Class::St { .. } => {
-                return Err(Error::InvalidArgument)
-            }
+            Class::K { index } => self.cpu.k[index] = value,
+            Class::Gdtr
+            | Class::Xmm { .. }
+            | Class::Ymm { .. }
+            | Class::Zmm { .. }
+            | Class::St { .. } => return Err(Error::InvalidArgument),
         }
         Ok(())
     }
 
     pub fn reg_read_long(&self, register: Register) -> Result<Box<[u8]>> {
         match register.class() {
-            Class::Xmm { index } => Ok(Box::new(self.cpu.ymm[index][0].to_le_bytes())),
+            Class::Xmm { index } => Ok(Box::new(self.cpu.zmm[index][0].to_le_bytes())),
             Class::Ymm { index } => {
                 let mut raw = [0u8; 32];
-                raw[..16].copy_from_slice(&self.cpu.ymm[index][0].to_le_bytes());
-                raw[16..].copy_from_slice(&self.cpu.ymm[index][1].to_le_bytes());
+                raw[..16].copy_from_slice(&self.cpu.zmm[index][0].to_le_bytes());
+                raw[16..].copy_from_slice(&self.cpu.zmm[index][1].to_le_bytes());
+                Ok(Box::new(raw))
+            }
+            Class::Zmm { index } => {
+                let mut raw = [0u8; 64];
+                for (lane, chunk) in self.cpu.zmm[index].iter().zip(raw.as_chunks_mut::<16>().0) {
+                    chunk.copy_from_slice(&lane.to_le_bytes());
+                }
                 Ok(Box::new(raw))
             }
             Class::St { index } => Ok(Box::new(self.cpu.x87.st(index).to_bytes())),
@@ -119,15 +136,19 @@ impl<D> Engine<D> {
         match register.class() {
             Class::Xmm { index } => {
                 let raw: [u8; 16] = value.try_into().map_err(|_| Error::InvalidArgument)?;
-                self.cpu.ymm[index][0] = u128::from_le_bytes(raw);
+                self.cpu.zmm[index][0] = u128::from_le_bytes(raw);
             }
             Class::Ymm { index } => {
                 let raw: [u8; 32] = value.try_into().map_err(|_| Error::InvalidArgument)?;
                 let (low, high) = raw.split_at(16);
-                self.cpu.ymm[index] = [
-                    u128::from_le_bytes(low.try_into().unwrap()),
-                    u128::from_le_bytes(high.try_into().unwrap()),
-                ];
+                self.cpu.zmm[index][0] = u128::from_le_bytes(low.try_into().unwrap());
+                self.cpu.zmm[index][1] = u128::from_le_bytes(high.try_into().unwrap());
+            }
+            Class::Zmm { index } => {
+                let raw: [u8; 64] = value.try_into().map_err(|_| Error::InvalidArgument)?;
+                for (lane, chunk) in self.cpu.zmm[index].iter_mut().zip(raw.as_chunks::<16>().0) {
+                    *lane = u128::from_le_bytes(*chunk);
+                }
             }
             Class::St { index } => {
                 let raw: [u8; 10] = value.try_into().map_err(|_| Error::InvalidArgument)?;

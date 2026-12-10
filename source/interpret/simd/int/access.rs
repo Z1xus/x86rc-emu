@@ -199,15 +199,24 @@ pub(crate) fn gather<D, E: Width, I: Width, const WIDE: bool>(
         let address = (base.wrapping_add(offset) & memory.mask).wrapping_add(segment)
             & engine.cpu.linear_mask;
         let loaded = E::load(engine, address)?;
-        let registers = &mut engine.cpu.ymm;
-        set_element(&mut registers[usize::from(target & 15)], E::BITS, i, loaded);
-        set_element(&mut registers[usize::from(selector & 15)], E::BITS, i, 0);
+        let registers = &mut engine.cpu.zmm;
+        let slot = registers[usize::from(target & 15)]
+            .first_chunk_mut::<2>()
+            .unwrap();
+        set_element(slot, E::BITS, i, loaded);
+        let slot = registers[usize::from(selector & 15)]
+            .first_chunk_mut::<2>()
+            .unwrap();
+        set_element(slot, E::BITS, i, 0);
     }
     set_ymm(&mut engine.cpu, selector, [0, 0]);
     let used = count * E::BITS;
-    if used < 256 {
-        let value = &mut engine.cpu.ymm[usize::from(target & 15)];
-        *value = [value[0] & u128::MAX >> (128 - used), 0];
-    }
+    let value = ymm(&engine.cpu, target);
+    let trimmed = if used < 256 {
+        [value[0] & u128::MAX >> (128 - used), 0]
+    } else {
+        value
+    };
+    set_ymm(&mut engine.cpu, target, trimmed);
     Ok(())
 }

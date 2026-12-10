@@ -53,10 +53,12 @@ pub(crate) struct Cpu {
     pub control: [u64; 5],
     pub debug: [u64; 8],
     pub mxcsr: u32,
-    pub ymm: [[u128; 2]; 16],
+    pub zmm: [[u128; 4]; 32],
+    pub k: [u64; 8],
     pub x87: X87,
     pub xcr0: u64,
     pub timestamp: u64,
+    pub rng: u64,
 }
 
 impl Cpu {
@@ -79,10 +81,12 @@ impl Cpu {
             control: [0x11, 0, 0, 0, 0x50600],
             debug: [0, 0, 0, 0, 0, 0, 0xFFFF_0FF0, 0x400],
             mxcsr: MXCSR_DEFAULT,
-            ymm: [[0; 2]; 16],
+            zmm: [[0; 4]; 32],
+            k: [0; 8],
             x87: X87::new(),
-            xcr0: 0x7,
+            xcr0: 0xE7,
             timestamp: 0,
+            rng: 0x2545_F491_4F6C_DD1D,
         };
         cpu.segments[SEGMENT_CS].flags = match mode {
             Mode::Bits64 => DESCRIPTOR_LONG,

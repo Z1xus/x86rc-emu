@@ -249,12 +249,15 @@ pub(crate) fn gather<D, T: Real, const QUAD: bool>(engine: &mut Engine<D>, op: &
         let effective = base.wrapping_add(offset << memory.scale) & memory.mask;
         let address = effective.wrapping_add(segment) & engine.cpu.linear_mask;
         let lane = T::load(engine, address)?;
-        put(&mut engine.cpu.ymm[usize::from(target & 15)], index, lane);
-        put(
-            &mut engine.cpu.ymm[usize::from(mask & 15)],
-            index,
-            T::cast(0),
-        );
+        let registers = &mut engine.cpu.zmm;
+        let slot = registers[usize::from(target & 15)]
+            .first_chunk_mut::<2>()
+            .unwrap();
+        put(slot, index, lane);
+        let slot = registers[usize::from(mask & 15)]
+            .first_chunk_mut::<2>()
+            .unwrap();
+        put(slot, index, T::cast(0));
     }
     let value = ymm(&engine.cpu, target);
     let value = match count * T::BITS {
@@ -270,11 +273,13 @@ pub(crate) fn gather<D, T: Real, const QUAD: bool>(engine: &mut Engine<D>, op: &
 pub(crate) fn zero<D, const ALL: bool>(engine: &mut Engine<D>, _op: &Op<D>) -> Outcome {
     require_avx(engine)?;
     let count = if engine.cpu.bits == 64 { 16 } else { 8 };
-    for register in &mut engine.cpu.ymm[..count] {
+    for register in &mut engine.cpu.zmm[..count] {
         if ALL {
-            *register = [0; 2];
+            *register = [0; 4];
         } else {
             register[1] = 0;
+            register[2] = 0;
+            register[3] = 0;
         }
     }
     Ok(())

@@ -1,8 +1,13 @@
+pub(crate) mod evex_fp;
+pub(crate) mod evex_int;
 pub(crate) mod fp;
 pub(crate) mod int;
+pub(crate) mod opmask;
 
 use crate::arch::cpu::Cpu;
-use crate::arch::float::{MXCSR_DE, MXCSR_IE, MXCSR_OE, MXCSR_PE, MXCSR_UE, MXCSR_ZE};
+use crate::arch::float::{
+    MXCSR_DE, MXCSR_IE, MXCSR_OE, MXCSR_PE, MXCSR_RC_MASK, MXCSR_RC_SHIFT, MXCSR_UE, MXCSR_ZE,
+};
 use crate::engine::block::{Op, Trap};
 use crate::engine::Engine;
 use crate::interpret::operand::Outcome;
@@ -16,12 +21,71 @@ const OSXSAVE: u64 = 1 << 18;
 const PRE_FLAGS: u32 = MXCSR_IE | MXCSR_DE | MXCSR_ZE;
 const POST_FLAGS: u32 = MXCSR_OE | MXCSR_UE | MXCSR_PE;
 
+const AVX512_XCR0: u64 = 0xE6;
+const MXCSR_MASKS: u32 = 0x1F80;
+
 #[inline(always)]
 pub(crate) fn require_avx<D>(engine: &mut Engine<D>) -> Outcome {
     if engine.cpu.control[4] & OSXSAVE != 0 && engine.cpu.xcr0 & 6 == 6 {
         Ok(())
     } else {
         Err(engine.interrupt(INVALID_OPCODE))
+    }
+}
+
+#[inline(always)]
+pub(crate) fn require_avx512<D>(engine: &mut Engine<D>) -> Outcome {
+    if engine.cpu.control[4] & OSXSAVE != 0 && engine.cpu.xcr0 & AVX512_XCR0 == AVX512_XCR0 {
+        Ok(())
+    } else {
+        Err(engine.interrupt(INVALID_OPCODE))
+    }
+}
+
+#[inline(always)]
+pub(crate) fn evex_mask_bits(cpu: &Cpu, evex: u8) -> u64 {
+    let reg = (evex & 7) as usize;
+    if reg == 0 {
+        u64::MAX
+    } else {
+        cpu.k[reg]
+    }
+}
+
+#[inline(always)]
+pub(crate) fn evex_zeroing(evex: u8) -> bool {
+    evex & 8 != 0
+}
+
+#[inline(always)]
+pub(crate) fn evex_broadcast(evex: u8) -> bool {
+    evex & 16 != 0
+}
+
+#[inline(always)]
+pub(crate) fn evex_sae(evex: u8) -> bool {
+    evex >> 5 != 0
+}
+
+#[inline(always)]
+pub(crate) fn mxcsr_evex(cpu: &Cpu, evex: u8) -> u32 {
+    let mut local = cpu.mxcsr & !0x3F;
+    let mode = evex >> 5;
+    if mode != 0 {
+        local |= MXCSR_MASKS;
+        if mode <= 4 {
+            local = (local & !MXCSR_RC_MASK) | (u32::from(mode - 1) << MXCSR_RC_SHIFT);
+        }
+    }
+    local
+}
+
+#[inline(always)]
+pub(crate) fn commit_mxcsr_evex<D>(engine: &mut Engine<D>, local: u32, evex: u8) -> Outcome {
+    if evex_sae(evex) {
+        Ok(())
+    } else {
+        commit_mxcsr(engine, local)
     }
 }
 
@@ -62,14 +126,14 @@ pub(crate) fn commit_mxcsr<D>(engine: &mut Engine<D>, local: u32) -> Outcome {
 
 #[inline(always)]
 pub(crate) fn xmm(cpu: &Cpu, slot: u8) -> u128 {
-    cpu.ymm[(slot & 15) as usize][0]
+    cpu.zmm[(slot & 31) as usize][0]
 }
 
 #[inline(always)]
 pub(crate) fn set_xmm<const VEX: bool>(cpu: &mut Cpu, slot: u8, value: u128) {
-    let target = &mut cpu.ymm[(slot & 15) as usize];
+    let target = &mut cpu.zmm[(slot & 31) as usize];
     if VEX {
-        *target = [value, 0];
+        *target = [value, 0, 0, 0];
     } else {
         target[0] = value;
     }
@@ -77,12 +141,135 @@ pub(crate) fn set_xmm<const VEX: bool>(cpu: &mut Cpu, slot: u8, value: u128) {
 
 #[inline(always)]
 pub(crate) fn ymm(cpu: &Cpu, slot: u8) -> [u128; 2] {
-    cpu.ymm[(slot & 15) as usize]
+    let value = cpu.zmm[(slot & 31) as usize];
+    [value[0], value[1]]
 }
 
 #[inline(always)]
 pub(crate) fn set_ymm(cpu: &mut Cpu, slot: u8, value: [u128; 2]) {
-    cpu.ymm[(slot & 15) as usize] = value;
+    cpu.zmm[(slot & 31) as usize] = [value[0], value[1], 0, 0];
+}
+
+#[inline(always)]
+pub(crate) fn zmm(cpu: &Cpu, slot: u8) -> [u128; 4] {
+    cpu.zmm[(slot & 31) as usize]
+}
+
+#[inline(always)]
+pub(crate) fn set_zmm(cpu: &mut Cpu, slot: u8, value: [u128; 4]) {
+    cpu.zmm[(slot & 31) as usize] = value;
+}
+
+#[inline(always)]
+pub(crate) fn evex_full(count: usize) -> u64 {
+    u64::MAX.checked_shr(64 - count as u32).unwrap_or(0)
+}
+
+#[inline(always)]
+pub(crate) fn evex_tuple(mut active: u64, count: usize) -> u64 {
+    let mut tuple = 0;
+    while active != 0 {
+        tuple |= active & evex_full(count);
+        active >>= count;
+    }
+    tuple
+}
+
+pub(crate) fn clip(value: [u128; 4], bits: u32) -> [u128; 4] {
+    std::array::from_fn(|i| {
+        let low = i as u32 * 128;
+        match bits.saturating_sub(low) {
+            0 => 0,
+            kept @ 1..=127 => value[i] & u128::MAX >> (128 - kept),
+            _ => value[i],
+        }
+    })
+}
+
+pub(crate) fn to_bytes(value: [u128; 4]) -> [u8; 64] {
+    let mut bytes = [0; 64];
+    for (chunk, lane) in bytes.as_chunks_mut::<16>().0.iter_mut().zip(value) {
+        *chunk = lane.to_le_bytes();
+    }
+    bytes
+}
+
+pub(crate) fn from_bytes(bytes: &[u8]) -> [u128; 4] {
+    let mut padded = [0; 64];
+    padded[..bytes.len()].copy_from_slice(bytes);
+    let (chunks, _) = padded.as_chunks::<16>();
+    std::array::from_fn(|i| u128::from_le_bytes(chunks[i]))
+}
+
+pub(crate) fn evex_fetch<D>(engine: &mut Engine<D>, address: u64, buffer: &mut [u8]) -> Outcome {
+    macro_rules! sized {
+        ($($n:literal)*) => {
+            match buffer.len() {
+                $($n => buffer.copy_from_slice(&engine.read::<$n>(address)?),)*
+                _ => engine.guest_read(address, buffer)?,
+            }
+        };
+    }
+    sized!(1 2 4 8 16 32 64);
+    Ok(())
+}
+
+pub(crate) fn evex_put<D>(engine: &mut Engine<D>, address: u64, data: &[u8]) -> Outcome {
+    let mut low = [0; 8];
+    let size = data.len().min(8);
+    low[..size].copy_from_slice(&data[..size]);
+    let value = u64::from_le_bytes(low);
+    macro_rules! sized {
+        ($($n:literal)*) => {
+            match data.len() {
+                $($n => engine.write::<$n>(address, data.try_into().unwrap(), value),)*
+                _ => engine.guest_write(address, data, value as i64),
+            }
+        };
+    }
+    sized!(1 2 4 8 16 32 64)
+}
+
+pub(crate) fn evex_load_masked<D>(
+    engine: &mut Engine<D>,
+    address: u64,
+    granule: usize,
+    count: usize,
+    active: u64,
+) -> Result<[u128; 4], Trap> {
+    let mut buffer = [0; 64];
+    if active != 0 && active == evex_full(count) {
+        evex_fetch(engine, address, &mut buffer[..granule * count])?;
+    } else {
+        for i in (0..count).filter(|i| active >> i & 1 != 0) {
+            let at = address.wrapping_add((i * granule) as u64) & engine.cpu.linear_mask;
+            evex_fetch(engine, at, &mut buffer[i * granule..][..granule])?;
+        }
+    }
+    Ok(from_bytes(&buffer))
+}
+
+pub(crate) fn evex_store_masked<D>(
+    engine: &mut Engine<D>,
+    address: u64,
+    data: &[u8],
+    granule: usize,
+    active: u64,
+) -> Outcome {
+    let count = data.len() / granule;
+    if active != 0 && active == evex_full(count) {
+        return evex_put(engine, address, data);
+    }
+    let elements = || (0..count).filter(|i| active >> i & 1 != 0);
+    for i in elements() {
+        let at = address.wrapping_add((i * granule) as u64) & engine.cpu.linear_mask;
+        engine.check_access(at, granule, true)?;
+    }
+    for i in elements() {
+        let at = address.wrapping_add((i * granule) as u64) & engine.cpu.linear_mask;
+        evex_put(engine, at, &data[i * granule..][..granule])?;
+    }
+    Ok(())
 }
 
 #[inline(always)]

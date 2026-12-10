@@ -41,6 +41,7 @@ pub(crate) struct Op<D> {
     pub second: u8,
     pub third: u8,
     pub extra: u8,
+    pub evex: u8,
     pub code: Code,
 }
 
